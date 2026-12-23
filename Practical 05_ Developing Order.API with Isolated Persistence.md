@@ -87,29 +87,7 @@ namespace Order.API.Models;
 [Table("Orders")]
 public class Order
 {
-    [Key]
-    [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
-    public int Id { get; set; }
-
-    [Required]
-    public int UserId { get; set; } // Logical reference to IdentityDb.Users.Id (No cross-DB FK)
-
-    [Required]
-    [Column(TypeName = "decimal(10,2)")]
-    public decimal TotalAmount { get; set; }
-
-    [Required]
-    [MaxLength(20)]
-    public string Status { get; set; } = "Pending"; // "Pending", "Confirmed", "Cancelled"
-
-    [MaxLength(250)]
-    public string? InvoiceUrl { get; set; }
-
-    [Required]
-    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
-
-    // Navigation property for 1-to-Many Master-Detail relationship
-    public ICollection<OrderDetail> OrderDetails { get; set; } = new List<OrderDetail>();
+    
 }
 ```
 
@@ -127,31 +105,7 @@ namespace Order.API.Models;
 [Table("OrderDetails")]
 public class OrderDetail
 {
-    [Key]
-    [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
-    public int Id { get; set; }
-
-    [Required]
-    public int OrderId { get; set; } // Intra-database Foreign Key -> Orders(Id)
-
-    [Required]
-    public int ProductId { get; set; } // Logical reference to CatalogDb.Products.Id (No cross-DB FK)
-
-    [Required]
-    [MaxLength(150)]
-    public string ProductName { get; set; } = string.Empty;
-
-    [Required]
-    [Column(TypeName = "decimal(10,2)")]
-    public decimal UnitPrice { get; set; }
-
-    [Required]
-    public int Quantity { get; set; }
-
-    // Navigation property back to parent Order
-    [ForeignKey(nameof(OrderId))]
-    [JsonIgnore] // Prevents circular JSON reference during serialization
-    public Order? Order { get; set; }
+    
 }
 ```
 
@@ -236,59 +190,21 @@ public class OrdersController : ControllerBase
     [HttpGet]
     public async Task<ActionResult<IEnumerable<Order>>> GetAllOrders()
     {
-        var orders = await _db.Orders
-            .AsNoTracking()
-            .Include(o => o.OrderDetails)
-            .OrderByDescending(o => o.CreatedAt)
-            .ToListAsync();
-
-        return Ok(orders);
+       
     }
 
     // 2. GET: /api/orders/{id} (Retrieve specific order with line items)
     [HttpGet("{id:int}")]
     public async Task<ActionResult<Order>> GetOrderById(int id)
     {
-        var order = await _db.Orders
-            .AsNoTracking()
-            .Include(o => o.OrderDetails)
-            .FirstOrDefaultAsync(o => o.Id == id);
-
-        if (order is null)
-            return NotFound(new { Message = $"Order with ID {id} was not found." });
-
-        return Ok(order);
+      
     }
 
     // 3. POST: /api/orders (Create new Master-Detail order)
     [HttpPost]
     public async Task<ActionResult<Order>> PlaceOrder([FromBody] Order input)
     {
-        if (input.OrderDetails is null || input.OrderDetails.Count == 0)
-            return BadRequest(new { Message = "An order must contain at least one line item." });
-
-        var order = new Order
-        {
-            UserId = input.UserId > 0 ? input.UserId : 1, // Default User ID = 1 until JWT is added
-            Status = "Pending",
-            InvoiceUrl = null,
-            CreatedAt = DateTime.UtcNow,
-            OrderDetails = input.OrderDetails.Select(item => new OrderDetail
-            {
-                ProductId = item.ProductId,
-                ProductName = item.ProductName,
-                UnitPrice = item.UnitPrice,
-                Quantity = item.Quantity
-            }).ToList()
-        };
-
-        // Calculate Grand Total: SUM(UnitPrice * Quantity)
-        order.TotalAmount = order.OrderDetails.Sum(d => d.UnitPrice * d.Quantity);
-
-        _db.Orders.Add(order);
-        await _db.SaveChangesAsync();
-
-        return CreatedAtAction(nameof(GetOrderById), new { id = order.Id }, order);
+        
     }
 }
 ```
