@@ -49,7 +49,7 @@ flowchart LR
 
 ### Step 1: Install FluentValidation.DependencyInjectionExtensions NuGet Package in Both Services
 
-### PART A: `Catalog.API` — Unified `ProductDto`, Validator & Pagination
+### PART A: `Catalog.API` — `ProductDto`, Validator & Pagination
 
 ### Step 2: Create `PagedResponse.cs` and `ProductDto.cs` in `Catalog.API/DTOs/`
 
@@ -299,11 +299,7 @@ namespace Order.API.DTOs;
 
 public class PagedResponse<T>
 {
-    public int PageNumber { get; set; }
-    public int PageSize { get; set; }
-    public int TotalRecords { get; set; }
-    public int TotalPages { get; set; }
-    public IEnumerable<T> Data { get; set; } = Enumerable.Empty<T>();
+    //Define by yourself
 }
 ```
 
@@ -314,23 +310,12 @@ namespace Order.API.DTOs;
 
 public class OrderDto
 {
-    public int Id { get; set; }
-    public int UserId { get; set; }
-    public decimal TotalAmount { get; set; }
-    public string Status { get; set; } = "Pending";
-    public string? InvoiceUrl { get; set; }
-    public DateTime CreatedAt { get; set; }
-    public List<OrderDetailDto> OrderDetails { get; set; } = new();
+    //Define by yourself
 }
 
 public class OrderDetailDto
 {
-    public int Id { get; set; }
-    public int OrderId { get; set; }
-    public int ProductId { get; set; }
-    public string ProductName { get; set; } = string.Empty;
-    public decimal UnitPrice { get; set; }
-    public int Quantity { get; set; }
+    //Define by yourself
 }
 ```
 
@@ -348,27 +333,7 @@ public class OrderDtoValidator : AbstractValidator<OrderDto>
 {
     public OrderDtoValidator()
     {
-        RuleFor(o => o.UserId)
-            .GreaterThan(0).WithMessage("A valid UserId is required.");
-
-        RuleFor(o => o.OrderDetails)
-            .NotEmpty().WithMessage("An order must contain at least one line item.");
-
-        RuleForEach(o => o.OrderDetails).ChildRules(item =>
-        {
-            item.RuleFor(i => i.ProductId)
-                .GreaterThan(0).WithMessage("ProductId must be greater than zero.");
-
-            item.RuleFor(i => i.ProductName)
-                .NotEmpty().WithMessage("ProductName is required.")
-                .MaximumLength(150).WithMessage("ProductName cannot exceed 150 characters.");
-
-            item.RuleFor(i => i.UnitPrice)
-                .GreaterThan(0).WithMessage("UnitPrice must be greater than zero.");
-
-            item.RuleFor(i => i.Quantity)
-                .InclusiveBetween(1, 100).WithMessage("Quantity must be between 1 and 100.");
-        });
+        //Define Rules by yourself
     }
 }
 ```
@@ -407,111 +372,6 @@ namespace Order.API.Controllers;
 [Route("api/[controller]")]
 public class OrdersController : ControllerBase
 {
-    private readonly OrderDbContext _db;
-    private readonly IValidator<OrderDto> _validator;
-
-    public OrdersController(OrderDbContext db, IValidator<OrderDto> validator)
-    {
-        _db = db;
-        _validator = validator;
-    }
-
-    // 1. GET: /api/orders?pageNumber=1&pageSize=10
-    [HttpGet]
-    public async Task<ActionResult<PagedResponse<OrderDto>>> GetAllOrders(
-        [FromQuery] int pageNumber = 1,
-        [FromQuery] int pageSize = 10)
-    {
-        pageNumber = pageNumber < 1 ? 1 : pageNumber;
-        pageSize = pageSize is < 1 or > 50 ? 10 : pageSize;
-
-        var totalRecords = await _db.Orders.CountAsync();
-        var orders = await _db.Orders
-            .AsNoTracking()
-            .Include(o => o.OrderDetails)
-            .OrderByDescending(o => o.CreatedAt)
-            .Skip((pageNumber - 1) * pageSize)
-            .Take(pageSize)
-            .Select(o => MapToDto(o))
-            .ToListAsync();
-
-        var response = new PagedResponse<OrderDto>
-        {
-            PageNumber = pageNumber,
-            PageSize = pageSize,
-            TotalRecords = totalRecords,
-            TotalPages = (int)Math.Ceiling(totalRecords / (double)pageSize),
-            Data = orders
-        };
-
-        return Ok(response);
-    }
-
-    // 2. GET: /api/orders/{id}
-    [HttpGet("{id:int}")]
-    public async Task<ActionResult<OrderDto>> GetOrderById(int id)
-    {
-        var order = await _db.Orders
-            .AsNoTracking()
-            .Include(o => o.OrderDetails)
-            .FirstOrDefaultAsync(o => o.Id == id);
-
-        if (order is null)
-            return NotFound(new { Message = $"Order with ID {id} was not found." });
-
-        return Ok(MapToDto(order));
-    }
-
-    // 3. POST: /api/orders
-    [HttpPost]
-    public async Task<ActionResult<OrderDto>> PlaceOrder([FromBody] OrderDto dto)
-    {
-        var validationResult = await _validator.ValidateAsync(dto);
-        if (!validationResult.IsValid)
-            return BadRequest(validationResult.Errors.Select(e => new { e.PropertyName, e.ErrorMessage }));
-
-        var orderDetails = dto.OrderDetails.Select(item => new OrderDetail
-        {
-            ProductId = item.ProductId,
-            ProductName = item.ProductName,
-            UnitPrice = item.UnitPrice,
-            Quantity = item.Quantity
-        }).ToList();
-
-        var order = new Order
-        {
-            UserId = dto.UserId,
-            Status = "Pending",
-            InvoiceUrl = null,
-            CreatedAt = DateTime.UtcNow,
-            OrderDetails = orderDetails,
-            TotalAmount = orderDetails.Sum(d => d.UnitPrice * d.Quantity)
-        };
-
-        _db.Orders.Add(order);
-        await _db.SaveChangesAsync();
-
-        var resultDto = MapToDto(order);
-        return CreatedAtAction(nameof(GetOrderById), new { id = resultDto.Id }, resultDto);
-    }
-
-    private static OrderDto MapToDto(Order o) => new()
-    {
-        Id = o.Id,
-        UserId = o.UserId,
-        TotalAmount = o.TotalAmount,
-        Status = o.Status,
-        InvoiceUrl = o.InvoiceUrl,
-        CreatedAt = o.CreatedAt,
-        OrderDetails = o.OrderDetails.Select(d => new OrderDetailDto
-        {
-            Id = d.Id,
-            OrderId = d.OrderId,
-            ProductId = d.ProductId,
-            ProductName = d.ProductName,
-            UnitPrice = d.UnitPrice,
-            Quantity = d.Quantity
-        }).ToList()
-    };
+    //Do apply changes by yourself
 }
 ```
