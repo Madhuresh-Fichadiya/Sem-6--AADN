@@ -397,76 +397,7 @@ namespace Order.API.Exceptions;
 
 public class GlobalExceptionHandler : IExceptionHandler
 {
-    private readonly ILogger<GlobalExceptionHandler> _logger;
-    private readonly IProblemDetailsService _problemDetailsService;
-    private readonly IHostEnvironment _env;
-
-    public GlobalExceptionHandler(
-        ILogger<GlobalExceptionHandler> logger,
-        IProblemDetailsService problemDetailsService,
-        IHostEnvironment env)
-    {
-        _logger = logger;
-        _problemDetailsService = problemDetailsService;
-        _env = env;
-    }
-
-    public async ValueTask<bool> TryHandleAsync(
-        HttpContext httpContext,
-        Exception exception,
-        CancellationToken cancellationToken)
-    {
-        _logger.LogError(
-            exception,
-            "Unhandled exception occurred while processing {Method} {Path}. TraceId: {TraceId}",
-            httpContext.Request.Method,
-            httpContext.Request.Path,
-            httpContext.TraceIdentifier);
-
-        var (statusCode, title, detail) = exception switch
-        {
-            NotFoundException notFound => (
-                StatusCodes.Status404NotFound,
-                "Resource Not Found",
-                notFound.Message),
-
-            BadRequestException badRequest => (
-                StatusCodes.Status400BadRequest,
-                "Bad Request",
-                badRequest.Message),
-
-            ServiceUnavailableException or HttpRequestException or TaskCanceledException => (
-                StatusCodes.Status503ServiceUnavailable,
-                "Downstream Service Unavailable",
-                "Catalog service is currently unreachable or timed out. Please try again later."),
-
-            _ => (
-                StatusCodes.Status500InternalServerError,
-                "Internal Server Error",
-                _env.IsDevelopment()
-                    ? exception.Message
-                    : "An unexpected error occurred. Please contact support with the traceId.")
-        };
-
-        httpContext.Response.StatusCode = statusCode;
-
-        var problemDetails = new ProblemDetails
-        {
-            Status = statusCode,
-            Title = title,
-            Detail = detail,
-            Instance = $"{httpContext.Request.Method} {httpContext.Request.Path}"
-        };
-
-        problemDetails.Extensions["traceId"] = httpContext.TraceIdentifier;
-        problemDetails.Extensions["service"] = "Order.API";
-
-        return await _problemDetailsService.TryWriteAsync(new ProblemDetailsContext
-        {
-            HttpContext = httpContext,
-            ProblemDetails = problemDetails,
-            Exception = exception
-        });
+    //Do it by yourself
     }
 }
 ```
@@ -532,94 +463,22 @@ public class OrdersController : ControllerBase
         [FromQuery] int pageNumber = 1,
         [FromQuery] int pageSize = 10)
     {
-        pageNumber = pageNumber < 1 ? 1 : pageNumber;
-        pageSize = pageSize is < 1 or > 50 ? 10 : pageSize;
-
-        var totalRecords = await _db.Orders.CountAsync();
-        var orders = await _db.Orders
-            .AsNoTracking()
-            .Include(o => o.OrderDetails)
-            .OrderByDescending(o => o.CreatedAt)
-            .Skip((pageNumber - 1) * pageSize)
-            .Take(pageSize)
-            .Select(o => MapToDto(o))
-            .ToListAsync();
-
-        var response = new PagedResponse<OrderDto>
-        {
-            PageNumber = pageNumber,
-            PageSize = pageSize,
-            TotalRecords = totalRecords,
-            TotalPages = (int)Math.Ceiling(totalRecords / (double)pageSize),
-            Data = orders
-        };
-
-        return Ok(response);
+        //Do it by yourself
     }
 
     // 2. GET: /api/orders/{id}
     [HttpGet("{id:int}")]
     public async Task<ActionResult<OrderDto>> GetOrderById(int id)
     {
-        var order = await _db.Orders
-            .AsNoTracking()
-            .Include(o => o.OrderDetails)
-            .FirstOrDefaultAsync(o => o.Id == id);
-
-        if (order is null)
-            throw new NotFoundException($"Order with ID {id} was not found.");
-
-        return Ok(MapToDto(order));
+        //Do it by yourself
     }
 
     // 3. POST: /api/orders (Clean business logic — exceptions handled globally!)
     [HttpPost]
     public async Task<ActionResult<OrderDto>> PlaceOrder([FromBody] OrderDto dto)
     {
-        var validationResult = await _validator.ValidateAsync(dto);
-        if (!validationResult.IsValid)
-        {
-            var errors = string.Join(" | ", validationResult.Errors.Select(e => e.ErrorMessage));
-            throw new BadRequestException(errors);
-        }
-
-        var orderDetails = new List<OrderDetail>();
-
-        foreach (var item in dto.OrderDetails)
-        {
-            var catalogProduct = await _catalogClient.GetProductByIdAsync(item.ProductId);
-
-            if (catalogProduct is null)
-                throw new BadRequestException($"Product with ID {item.ProductId} does not exist in Catalog.");
-
-            if (catalogProduct.StockQuantity < item.Quantity)
-                throw new BadRequestException(
-                    $"Insufficient stock for '{catalogProduct.Name}'. Available: {catalogProduct.StockQuantity}, Requested: {item.Quantity}.");
-
-            orderDetails.Add(new OrderDetail
-            {
-                ProductId = catalogProduct.Id,
-                ProductName = catalogProduct.Name,
-                UnitPrice = catalogProduct.Price,
-                Quantity = item.Quantity
-            });
-        }
-
-        var order = new Order
-        {
-            UserId = dto.UserId,
-            Status = "Pending",
-            InvoiceUrl = null,
-            CreatedAt = DateTime.UtcNow,
-            OrderDetails = orderDetails,
-            TotalAmount = orderDetails.Sum(d => d.UnitPrice * d.Quantity)
-        };
-
-        _db.Orders.Add(order);
-        await _db.SaveChangesAsync();
-
-        var resultDto = MapToDto(order);
-        return CreatedAtAction(nameof(GetOrderById), new { id = resultDto.Id }, resultDto);
+        //Do it by yourself
+        
     }
 
     private static OrderDto MapToDto(Order o) => new()
